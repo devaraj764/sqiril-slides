@@ -1,0 +1,11 @@
+{
+  "name": "sqiril-slides",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A presentation editor app for [Sqiril Copilot](https://github.com/devaraj764/SqirilCopilot): build and edit PowerPoint decks with the Copilot, see every slide, and keep or undo its changes.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  }
+}

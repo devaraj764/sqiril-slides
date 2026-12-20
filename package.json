@@ -1,11 +1,26 @@
 {
   "name": "sqiril-slides",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "A presentation editor app for [Sqiril Copilot](https://github.com/devaraj764/SqirilCopilot): build and edit PowerPoint decks with the Copilot, see every slide, and keep or undo its changes.",
+  "description": "A PowerPoint (.pptx) editor app for Sqiril Copilot: open a deck, edit it yourself, and review the Copilot's edits with Keep and Undo.",
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=24"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1",
+    "rolldown": "^1.5.1"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run build && npm test",
+    "e2e": "node scripts/e2e.mjs",
+    "compat": "node scripts/compat.mjs"
   }
 }

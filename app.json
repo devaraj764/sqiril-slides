@@ -1,0 +1,98 @@
+{
+  "id": "slides",
+  "name": "Slides",
+  "version": "0.1.0",
+  "description": "Open PowerPoint files in Sqiril, edit slides yourself, and watch the Copilot change them live, with Keep and Undo for each change.",
+  "author": "Sqiril",
+  "homepage": "https://github.com/devaraj764/sqiril-slides",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "minSqirilVersion": "0.1.0-beta.4",
+  "run": {
+    "command": "node",
+    "args": [
+      "src/server.js"
+    ]
+  },
+  "folders": true,
+  "screen": {
+    "dir": "ui",
+    "entry": "index.html",
+    "opens": [
+      ".pptx"
+    ]
+  },
+  "about": "A presentation editor in Sqiril's window. The Copilot reads and changes .pptx files in the folders you choose, and you see its changes marked on the slide, with Keep or Undo for each one. Only what it changes is touched: layouts, masters, themes, animations, charts and the formatting of every other word stay exactly as PowerPoint wrote them. You can edit text, add, move and delete slides and shapes, and write speaker notes yourself. Animations, transitions, charts and SmartArt are kept but cannot be changed here.",
+  "tools": [
+    {
+      "name": "slides_list",
+      "does": "List the PowerPoint files in the folders you allowed, newest first",
+      "changes": false
+    },
+    {
+      "name": "slides_load",
+      "does": "Load a whole deck for the editor screen (slides, shapes, text, looks, notes)",
+      "changes": false
+    },
+    {
+      "name": "slides_version",
+      "does": "When a file last changed, so the screen notices the Copilot's changes",
+      "changes": false
+    },
+    {
+      "name": "slides_read",
+      "does": "Read a deck as text: slides, shapes with ids and positions, tables, notes",
+      "changes": false
+    },
+    {
+      "name": "slides_check",
+      "does": "Look for shapes off the slide, overlapping shapes and text that will not fit",
+      "changes": false
+    },
+    {
+      "name": "slides_apply",
+      "does": "Change a deck in place: text, looks, shapes, pictures, slides and notes, with undo",
+      "changes": true
+    },
+    {
+      "name": "slides_save_edits",
+      "does": "Save what you did in the editor",
+      "changes": true
+    },
+    {
+      "name": "slides_media",
+      "does": "Show one picture of a deck in the editor",
+      "changes": false
+    },
+    {
+      "name": "slides_history",
+      "does": "Whether the editor can undo or redo your last edit",
+      "changes": false
+    },
+    {
+      "name": "slides_step_back",
+      "does": "Undo your own last edit in the editor",
+      "changes": true
+    },
+    {
+      "name": "slides_step_forward",
+      "does": "Redo what the editor undid",
+      "changes": true
+    },
+    {
+      "name": "slides_changes",
+      "does": "The Copilot's changes that are not yet kept or undone, with before and after",
+      "changes": false
+    },
+    {
+      "name": "slides_undo",
+      "does": "Undo one of the Copilot's changes",
+      "changes": true
+    },
+    {
+      "name": "slides_keep",
+      "does": "Keep one of the Copilot's changes",
+      "changes": true
+    }
+  ]
+}

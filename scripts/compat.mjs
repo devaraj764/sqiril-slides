@@ -6,6 +6,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { edit } from '../src/office/slideedit.js';
 import { model } from '../src/office/pptx.js';
 import { makeDeck, PNG } from '../test/fixture.mjs';
+import { newDeck } from '../src/office/template.js';
 
 const start = makeDeck();
 const edits = [
@@ -46,5 +47,15 @@ const checks = [
   ['the speaker notes were written to the file', m.slides[0].notes === 'Open with the numbers.'],
 ];
 let failed = 0; for (const [name, ok, extra] of checks) { console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : extra || ''); if (!ok) failed++; }
+
+// a deck made from the built-in template: every layout used, in the dark palette and at 4:3 and 16:9
+for (const [palette, ratio, w] of [['dark', '16:9', 960], ['green', '4:3', 720]]) {
+  const t = edit(newDeck({ palette, ratio, font: 'Georgia', title: 'Template deck', subtitle: 'Made by the Copilot' }), ['Title and Content', 'Section Header', 'Two Content', 'Title Only', 'Blank'].map((layout, i) => ({ op: 'addslide', layout, title: `Slide ${i + 2} ${layout}`, body: 'First point\nSecond point' })));
+  if (!t.buf) { console.log('FAIL the template deck edits made nothing:', t.notes.join(' ')); failed++; continue; }
+  const f3 = path.join(dir, `tpl-${palette}.pptx`); fs.writeFileSync(f3, t.buf); run('soffice', ['--headless', `-env:UserInstallation=file://${dir}/profile`, '--convert-to', 'pdf', '--outdir', dir, f3]);
+  const txt = run('pdftotext', ['-layout', path.join(dir, `tpl-${palette}.pdf`), '-']), pg = txt.split('\f').filter((p, i, a) => i < a.length - 1 || p.trim()), size = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(run('pdfinfo', [path.join(dir, `tpl-${palette}.pdf`)]));
+  const good = pg.length === 6 && /Template deck/.test(pg[0]) && /Made by the Copilot/.test(pg[0]) && /Slide 2 Title and Content/.test(pg[1]) && /First point/.test(pg[1]) && /Slide 3 Section Header/.test(pg[2]) && /Slide 5 Title Only/.test(pg[4]) && !/First point/.test(pg[4]) && size && Math.abs(Number(size[1]) - w) < 2;
+  console.log(good ? 'PASS' : 'FAIL', `a new ${ratio} ${palette} deck with every layout is drawn: ${pg.length} pages, ${size ? size[1] + ' x ' + size[2] : 'no size'}`); if (!good) { failed++; console.log(txt.slice(0, 900)); }
+}
 if (failed) console.log('\n' + text.slice(0, 1800));
 fs.rmSync(dir, { recursive: true, force: true }); process.exit(failed ? 1 : 0);

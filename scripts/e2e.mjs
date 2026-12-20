@@ -124,6 +124,20 @@ try {
   ok('dragging a thumbnail moves the slide', after[3] === before[0] && after[0] === before[1], JSON.stringify([before, after]));
   await frame.click(bar('undo')); await sleep(1500);
 
+  // table rows and columns from the Table menu
+  {
+    const tn = (await load()).slides.findIndex((x) => x.shapes.some((y) => y.kind === 'table')) + 1, T0 = (await load()).slides[tn - 1].shapes.find((x) => x.kind === 'table').table;
+    await frame.click(`#strip .thumb[data-n="${tn}"]`); await frame.waitForFunction((n) => document.querySelector('#strip .thumb.cur')?.dataset.n === String(n) && document.querySelector('#stage td'), { timeout: 8000 }, tn);
+    const menu = async (text) => { await frame.click(bar('table')); await frame.evaluate((t) => [...document.querySelectorAll('.pop button')].find((b) => b.textContent === t).click(), text); await sleep(1800); };
+    await frame.click('#stage td[data-r="1"][data-c="1"]'); await menu('Add row below');
+    let T = (await load()).slides[tn - 1].shapes.find((x) => x.kind === 'table').table; ok('Table > Add row below adds a row', T.rows.length === T0.rows.length + 1, `${T0.rows.length} -> ${T.rows.length}`);
+    await frame.click('#stage td[data-r="2"][data-c="2"]'); await menu('Add column right');
+    T = (await load()).slides[tn - 1].shapes.find((x) => x.kind === 'table').table; ok('Table > Add column right adds a column and the rows have it', T.grid.length === T0.grid.length + 1 && T.rows.every((r) => r.cells.length === T.grid.length));
+    await frame.click('#stage td[data-r="2"][data-c="3"]'); await menu('Delete this column'); await frame.click('#stage td[data-r="2"][data-c="1"]'); await menu('Delete this row');
+    T = (await load()).slides[tn - 1].shapes.find((x) => x.kind === 'table').table; ok('Delete this column and Delete this row take them away again', T.grid.length === T0.grid.length && T.rows.length === T0.rows.length, `${T.grid.length}x${T.rows.length}`);
+    await page.screenshot({ path: path.join(OUT, '3b-table.png') });
+  }
+
   // select a shape on slide 2 (the callout), nudge it, restyle it and delete it
   const cur = (await load()).slides.findIndex((x) => x.shapes.some((y) => y.name === 'Callout')) + 1, calloutId = shapeOf(await load(), cur, 4).id;
   await frame.click(`#strip .thumb[data-n="${cur}"]`); await frame.waitForFunction((n) => document.querySelector('#strip .thumb.cur')?.dataset.n === String(n) && document.querySelector('#stage .sh[data-id="4"] .p'), { timeout: 8000 }, cur);
@@ -182,6 +196,16 @@ try {
   ok('the frame cannot read the panel page', parentAccess === 'blocked', parentAccess);
   await frame.click('#back'); await frame.waitForSelector('.file', { timeout: 10000 });
   ok('Files goes back to the list', true);
+  // a new presentation made from the list
+  await frame.click('#newDeck'); await frame.waitForSelector('#stage .sh', { timeout: 15000 });
+  await sleep(800); const title = await frame.$eval('#title', (e) => e.textContent), madeFile = JSON.parse(await call('slides_list', {})).files.find((f) => f.name === title);
+  const made = madeFile ? [path.basename(madeFile.path)] : [];
+  ok('New presentation makes a deck in one of the app\'s folders and opens it', /^Presentation.*\.pptx$/.test(title) && !!madeFile, title);
+  ok('it has one title slide whose empty boxes invite a click', (await frame.$$eval('#strip .thumb', (n) => n.length)) === 1 && (await frame.$$eval('#stage .sh[data-empty]', (n) => n.length)) === 2);
+  await frame.click('#stage .sh[data-id="2"] .p'); await page.keyboard.type('Our new deck'); await sleep(2300);
+  ok('typing in the new deck\'s title is saved', madeFile && /Our new deck/.test(await call('slides_read', { path: madeFile.path })));
+  await page.screenshot({ path: path.join(OUT, '7-new-deck.png') });
+  await frame.click('#back'); await frame.waitForSelector('.file', { timeout: 10000 });
 } catch (e) { ok('the run finished without an exception', false, String(e.stack || e).slice(0, 500)); await page.screenshot({ path: path.join(OUT, 'fail.png') }).catch(() => {}); }
 const real = errors.filter((x) => !x.includes('example.com')); ok('no page errors (the blocked network probe is expected)', real.length === 0, real.slice(0, 3).join(' || '));
 await browser.close(); s.close(); await mcp.closeAll();

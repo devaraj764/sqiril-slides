@@ -87,3 +87,21 @@ test('slides_check finds a shape off the slide, text that will not fit and shape
   const out = await run('slides_check', { path: p }); assert.match(out, /slide 2, shape 4: .*sticks out/); assert.match(out, /slide 1, shape \d+: the text of TextBox \d+ needs about/); assert.match(out, /overlap/);
   assert.doesNotMatch(await run('slides_check', { path: p, slide: 3 }), /slide 1|slide 2/);
 });
+
+test('slides_create makes a new deck that slides_read and slides_apply work on, and never replaces a file', async () => {
+  const made = await run('slides_create', { path: file('fresh.pptx'), title: 'Roadmap', subtitle: '2027', palette: 'green', ratio: '4:3' });
+  assert.match(made, /Made .*fresh\.pptx/);
+  const read = await run('slides_read', { path: file('fresh.pptx') });
+  assert.match(read, /4:3|720 x 540/); assert.match(read, /Layouts for new slides: 1 Title Slide, 2 Title and Content/); assert.match(read, /Roadmap/);
+  assert.match(await run('slides_apply', { path: file('fresh.pptx'), label: 'Add agenda', edits: [{ op: 'addslide', layout: 'Title and Content', title: 'Agenda', body: 'One\nTwo' }, { op: 'notes', slide: 1, text: 'Welcome.' }] }), /Done in fresh\.pptx/);
+  assert.match(await run('slides_read', { path: file('fresh.pptx'), slide: 2 }), /Agenda/);
+  await assert.rejects(run('slides_create', { path: file('fresh.pptx') }), /already exists/);
+  await assert.rejects(run('slides_create', { path: path.join(outside, 'x.pptx') }), /allowed|outside|not/i);
+  await assert.rejects(run('slides_create', { path: file('notes.txt') }), /right ending/);
+  await assert.rejects(run('slides_create', { path: file('wide.pptx'), ratio: '2:1' }), /ratio is one of/);
+});
+
+test('slides_create without a path saves Presentation.pptx in the folder, then Presentation (2).pptx', async () => {
+  const a = await run('slides_create', {}), b = await run('slides_create', {});
+  assert.match(a, /Presentation\.pptx/); assert.match(b, /Presentation \(2\)\.pptx/); assert.ok(fs.existsSync(file('Presentation.pptx')) && fs.existsSync(file('Presentation (2).pptx')));
+});

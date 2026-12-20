@@ -46,6 +46,18 @@ async function showList() {
   catch (e) { $('files').replaceChildren(el('p', { className: 'bad empty', textContent: String(e.message || e) })); }
 }
 
+/** A new empty deck, in the folder that is chosen in the list (or the app's first folder), opened straight away. */
+async function newPresentation() {
+  const btn = $('newDeck'); btn.disabled = true; say('Making a presentation…');
+  try {
+    let out = '', sep = ex.dir.includes('\\') ? '\\' : '/';
+    if (!ex.dir) out = await call('slides_create', {});
+    else for (let n = 1; ; n++) { try { out = await call('slides_create', { path: `${ex.dir}${sep}${n === 1 ? 'New presentation' : `New presentation (${n})`}.pptx` }); break; } catch (e) { if (!/already exists/.test(String(e.message || e)) || n > 50) throw e; } }
+    const made = /^Made (.+?\.pptx):/.exec(out)?.[1]; if (!made) throw new Error('The presentation was made, but its name was not understood.');
+    await openFile(made, made.split(/[\\/]/).pop());
+  } catch (e) { say(String(e.message || e), true); } finally { btn.disabled = false; }
+}
+
 // ---- pictures: fetched one at a time and kept while the file is open ---------------------------------------------------------------------------
 const pics = new Map();
 function loadPic(part) {
@@ -115,11 +127,13 @@ async function send(extra = [], { reload = false } = {}) {
   try {
     const v = await callJson('slides_version', { path: state.file.path });
     if (v.mtimeMs !== state.mtime) { state.dirty.clear(); state.notesDirty = null; say('The deck changed under you: showing it as it is now.', true); await loadFile(state.file.path); return false; }
-    for (let i = 0; i < edits.length; i += 300) await call('slides_save_edits', { path: state.file.path, edits: edits.slice(i, i + 300) });
+    let refused = '';
+    for (let i = 0; i < edits.length; i += 300) { const out = await call('slides_save_edits', { path: state.file.path, edits: edits.slice(i, i + 300) }); if (typeof out === 'string' && /Nothing was changed|Not done:/.test(out)) refused = out.replace(/ This is change \d+.*$/s, ''); }
     for (const [k, d] of sent) { if (state.dirty.get(k) === d) state.dirty.delete(k); const s = slideAt(d.slide)?.shapes.find((x) => x.id === d.shape); if (s && d.op === 'set') s.text = d.text; }
     if (state.notesDirty === sentNotes) state.notesDirty = null; if (sentNotes && slideAt(sentNotes.slide)) slideAt(sentNotes.slide).notes = sentNotes.text;
     state.mtime = (await callJson('slides_version', { path: state.file.path })).mtimeMs; say('Saved');
     if (reload) await loadFile(state.file.path); else refreshHistory();
+    if (refused) say(short(refused.replace(/^Nothing was changed\.\s*/, ''), 160) || 'That was not changed.', true);
     return true;
   } catch (e) { say(`Not saved: ${String(e.message || e)}`, true); return false; }
   finally { state.saving = false; if (hasPending()) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 3000); } }
@@ -175,7 +189,8 @@ function showSel() {
   const slide = $('stage').firstChild; slide?.querySelector('.selbox')?.remove();
   if (state.sel === null || !slide) return;
   const s = shapeModel(state.sel); if (!s || s.x === undefined) return;
-  const b = el('div', { className: `selbox${s.paras ? ' text' : ''}` }); b.style.cssText = `left:${s.x}pt;top:${s.y}pt;width:${s.w}pt;height:${s.h}pt;${s.rot ? `transform:rotate(${s.rot}deg)` : ''}`;
+  // a box of text or a table is clicked into, so only its edges drag it
+  const b = el('div', { className: `selbox${s.paras || s.kind === 'table' ? ' text' : ''}` }); b.style.cssText = `left:${s.x}pt;top:${s.y}pt;width:${s.w}pt;height:${s.h}pt;${s.rot ? `transform:rotate(${s.rot}deg)` : ''}`;
   b.append(el('div', { className: 'mover' }), ...['t', 'b', 'l', 'r'].map((e) => el('div', { className: `edge ${e}` })), ...['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((d) => el('div', { className: `hd ${d}` })));
   if (s.kind === 'group' || s.kind === 'other') b.querySelectorAll('.hd').forEach((h) => h.remove());
   slide.append(b);
@@ -235,6 +250,7 @@ const runsOf = (c) => {
 function updateBar() {
   if (!bar) return; const c = context(), s = c && shapeModel(c.id), st = { canShape: !!s && ['shape', 'line'].includes(s.kind), canText: !!s?.paras };
   if (s?.paras) { const runs = runsOf(c), ps = c.p !== undefined ? [s.paras[c.p]].filter(Boolean) : s.paras; for (const k of ['b', 'i', 'u']) st[k] = uniform(runs.map((f) => !!f[k])); st.ff = uniform(runs.map((f) => f.ff)); st.sz = uniform(runs.map((f) => f.sz)); st.c = uniform(runs.map((f) => f.c)); st.al = uniform(ps.map((p) => ({ ctr: 'center', r: 'right', just: 'left' }[p.al] || 'left'))); const l = uniform(ps.map((p) => (p.bu === 'num' ? 'number' : p.bu ? 'bullet' : 'none'))); if (l && l !== 'none') st.list = l; }
+  st.canTable = s?.kind === 'table'; st.tableCell = !!document.activeElement?.closest?.('td');
   if (s) { st.fillc = s.fill && s.fill !== 'none' ? s.fill : undefined; st.linec = s.line && s.line.c !== 'none' ? s.line.c : undefined; }
   bar.update(st);
 }
@@ -247,6 +263,13 @@ async function para(set) { const c = context(); if (!c) return none(); await com
 async function list(type) { const c = context(); if (!c) return none(); await commit(paraOps(c, (p, i) => ({ i, set: { bullet: (type === 'number' ? p.bu === 'num' : p.bu && p.bu !== 'num') ? 'none' : type } }))); }
 async function indent(dir) { const c = context(); if (!c) return none(); await commit(paraOps(c, (p, i) => { const lvl = Math.min(8, Math.max(0, (p.lvl || 0) + dir)); return lvl === (p.lvl || 0) ? null : { i, set: { lvl } }; })); }
 async function styleShape(set) { const c = context(); if (!c) return none(); await commit([{ op: 'style', slide: state.n, shape: c.id, ...set }]); }
+async function table(action) {
+  const s = state.sel !== null ? shapeModel(state.sel) : null; if (!s || s.kind !== 'table') return none();
+  const td = document.activeElement?.closest?.('td'), r = td ? Number(td.dataset.r) : undefined, c = td ? Number(td.dataset.c) : undefined, base = { slide: state.n, shape: s.id };
+  const op = { rowAbove: { op: 'addrow', after: (r ?? 1) - 1 }, rowBelow: { op: 'addrow', ...(r ? { after: r } : {}) }, colLeft: { op: 'addcol', after: (c ?? 1) - 1 }, colRight: { op: 'addcol', ...(c ? { after: c } : {}) }, delRow: { op: 'deleterow', row: r }, delCol: { op: 'deletecol', col: c } }[action];
+  if ((action === 'delRow' && !r) || (action === 'delCol' && !c)) { say('Click in a cell first.', true); return; }
+  await commit([{ ...base, ...op }], { select: () => select(s.id) });
+}
 const newest = () => { const ids = slideAt(state.n)?.shapes.map((s) => s.id) || []; return Math.max(0, ...ids); };
 async function add(op) {
   const { w, h } = state.deck.size, before = newest();
@@ -332,7 +355,7 @@ function renderChanges() {
 async function main() {
   try { state.sqiril = await connect(); } catch (e) { document.body.textContent = String(e.message || e); return; }
   document.documentElement.classList.toggle('dark', state.sqiril.dark);
-  const built = buildBar({ undo: () => step('slides_step_back'), redo: () => step('slides_step_forward'), format, toggle, size, para, list, indent, fill: (c) => styleShape({ fill: c }), line: (c) => styleShape({ line: c }), addText, addShape, addPicture, newSlide, duplicate, deleteSlide, deleteShape }, () => state.deck?.layouts || []);
+  const built = buildBar({ undo: () => step('slides_step_back'), redo: () => step('slides_step_forward'), format, toggle, size, para, list, indent, table, fill: (c) => styleShape({ fill: c }), line: (c) => styleShape({ line: c }), addText, addShape, addPicture, newSlide, duplicate, deleteSlide, deleteShape }, () => state.deck?.layouts || []);
   bar = built; $('tools2').append(built.bar);
   const stage = $('stage');
   stage.addEventListener('input', onInput); stage.addEventListener('keydown', onKey);
@@ -369,6 +392,7 @@ async function main() {
   $('search').oninput = (e) => { ex.q = e.target.value; paintList(); };
   $('search').onkeydown = (e) => { if (e.key === 'Enter') { const first = pickFiles(ex.files, ex)[0]; if (first) openFile(first.path, cleanName(first)); } else if (e.key === 'Escape' && ex.q) { ex.q = ''; e.target.value = ''; paintList(); } };
   $('sort').onchange = (e) => { ex.sort = e.target.value; paintList(); };
+  $('newDeck').onclick = newPresentation;
   window.addEventListener('beforeunload', () => { if (hasPending()) save(); });
   if (new URLSearchParams(location.search).has('test')) window.__slides = { state, save, loadFile, openFile, select, go, context };
   if (state.sqiril.file) { await openFile(state.sqiril.file.path, state.sqiril.file.name); return; }

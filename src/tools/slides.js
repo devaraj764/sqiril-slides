@@ -3,10 +3,11 @@
 // A file is changed in place (patched, so what the app does not touch stays byte for byte); the old version is kept in "Sqiril undo".
 import fs from 'node:fs';
 import path from 'node:path';
-import { allowed, changes, input, resolveInside } from '../sdk/index.js';
+import { allowed, changes, input, output, resolveInside } from '../sdk/index.js';
 import { check, diff, edit } from '../office/slideedit.js';
 import { layoutList, model, open as openPkg } from '../office/pptx.js';
 import * as history from '../office/history.js';
+import { FONTS, newDeck, PALETTES, RATIOS } from '../office/template.js';
 
 const PPTX = /\.pptx$/i, PICTURE = /\.(png|jpe?g|gif)$/i;
 const SKIP = new Set(['node_modules', '.git', 'Sqiril undo', 'Deleted by Sqiril']);
@@ -66,6 +67,22 @@ export default [
     run: async () => JSON.stringify(list()),
   },
   {
+    name: 'slides_create',
+    description: `Make a new, empty PowerPoint deck to fill with slides_apply: a theme, a master, six layouts (${'Title Slide, Title and Content, Section Header, Two Content, Title Only, Blank'}), a notes master and one title slide. path is the full path to save to, a .pptx file inside a folder you may use; leave it out to save "Presentation.pptx" in the first folder (an existing file is never replaced). title and subtitle fill the first slide. ratio is ${Object.keys(RATIOS).join(' or ')} (default 16:9), palette one of ${Object.keys(PALETTES).join(', ')} (default blue), font a font name such as ${FONTS.slice(0, 4).join(', ')} (default Calibri). The look is plain and clean; for a designed deck, use a template the person gives you and slides_apply on a copy of it.`,
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The full path of the new .pptx file.' }, title: { type: 'string' }, subtitle: { type: 'string' }, ratio: { type: 'string', enum: Object.keys(RATIOS) }, palette: { type: 'string', enum: Object.keys(PALETTES) }, font: { type: 'string' } } },
+    run: async ({ path: p, title, subtitle, ratio, palette, font }) => {
+      for (const [k, v] of Object.entries({ title, subtitle })) if (v !== undefined && (typeof v !== 'string' || v.length > 2000)) throw new Error(`${k} is text of at most 2000 characters.`);
+      let target = p;
+      if (!target) {
+        const root = allowed()[0]; if (!root) throw new Error('No folder was given to this app. Add one on its page in Sqiril.');
+        for (let n = 1; ; n++) { target = path.join(root, n === 1 ? 'Presentation.pptx' : `Presentation (${n}).pptx`); if (!fs.existsSync(target)) break; if (n > 999) throw new Error('Too many presentations here: give a name.'); }
+      }
+      const buf = newDeck({ ratio, palette, font, title, subtitle }), f = output({ to: target, kind: PPTX, what: 'PowerPoint file' }); // the options are checked before the path
+      fs.writeFileSync(f, buf);
+      return `Made ${f}: an empty ${ratio || '16:9'} deck with one title slide. Add slides with slides_apply (addslide with a layout, title and body), and look at slides_read for the layout names.`;
+    },
+  },
+  {
     name: 'slides_load', readOnly: true,
     description: 'For the Slides screen: a whole deck as JSON (slide size, every slide with its shapes, their positions, text and looks, the speaker notes, and the layouts). It is large: the Copilot should use slides_read instead.',
     inputSchema: { type: 'object', properties: { path: prop }, required: ['path'] },
@@ -109,7 +126,7 @@ export default [
   },
   {
     name: 'slides_apply', destructive: true,
-    description: 'Change a PowerPoint deck you may edit, in place; everything you do not touch stays as it was, and the change can be undone. edits is a list; slide numbers (from 1) are the ones from slides_read as they were before this call, shapes are named by id. Each edit has an "op". Text: "set" (slide, shape, text: the whole new text; lines become paragraphs), "replace" (find, replace, optional slide, shape, matchCase), "cell" (slide, shape: a table, row, col from 1, text). Look: "format" (slide, shape, set: { b, i, u, s, sz in points, c "#rrggbb", ff font, va "sup"/"sub"/null }, optional find to format only those words, optional paragraph from 1; with paragraph, from and to are character positions in it), "paragraph" (slide, shape, set: { al left/center/right/justify, bullet bullet/number/none, lvl 0-8 }, optional paragraph), "style" (slide, shape, fill "#rrggbb" or "none", line, lineWidth). Shapes: "move" (slide, shape, x, y, w, h in points, rot in degrees; give any of them), "addtext" (slide, text, x, y, w, h, size, bold, color, al), "addshape" (slide, geom rect/roundRect/ellipse/triangle/diamond/rightArrow/star5/line, x, y, w, h, fill, line), "addpicture" (slide, path of a PNG, JPEG or GIF file, x, y, w, h, alt), "deleteshape" (slide, shape). Slides: "addslide" (after: a slide number, 0 for first, default last; layout: a name or number from slides_read, default "Title and Content"; title; body), "duplicate" (slide), "deleteslide" (slide), "moveslide" (slide, to). "notes" (slide, text) sets the speaker notes. The deck is 720 x 540 points for 4:3 and 960 x 540 for 16:9: slides_read says. Check the result with slides_check.',
+    description: 'Change a PowerPoint deck you may edit, in place; everything you do not touch stays as it was, and the change can be undone. edits is a list; slide numbers (from 1) are the ones from slides_read as they were before this call, shapes are named by id. Each edit has an "op". Text: "set" (slide, shape, text: the whole new text; lines become paragraphs), "replace" (find, replace, optional slide, shape, matchCase), "cell" (slide, shape: a table, row, col from 1, text), "addrow" (slide, shape, after: a row number, 0 for the top, default the end; text: a list with one string for each column), "deleterow" (slide, shape, row), "addcol" (slide, shape, after, text: one string for each row), "deletecol" (slide, shape, col); the table keeps its width, and a table with merged cells is not changed. Look: "format" (slide, shape, set: { b, i, u, s, sz in points, c "#rrggbb", ff font, va "sup"/"sub"/null }, optional find to format only those words, optional paragraph from 1; with paragraph, from and to are character positions in it), "paragraph" (slide, shape, set: { al left/center/right/justify, bullet bullet/number/none, lvl 0-8 }, optional paragraph), "style" (slide, shape, fill "#rrggbb" or "none", line, lineWidth). Shapes: "move" (slide, shape, x, y, w, h in points, rot in degrees; give any of them), "addtext" (slide, text, x, y, w, h, size, bold, color, al), "addshape" (slide, geom rect/roundRect/ellipse/triangle/diamond/rightArrow/star5/line, x, y, w, h, fill, line), "addpicture" (slide, path of a PNG, JPEG or GIF file, x, y, w, h, alt), "deleteshape" (slide, shape). Slides: "addslide" (after: a slide number, 0 for first, default last; layout: a name or number from slides_read, default "Title and Content"; title; body), "duplicate" (slide), "deleteslide" (slide), "moveslide" (slide, to). "notes" (slide, text) sets the speaker notes. The deck is 720 x 540 points for 4:3 and 960 x 540 for 16:9: slides_read says. Check the result with slides_check.',
     inputSchema: {
       type: 'object',
       properties: { path: prop, label: { type: 'string', description: 'A few words on what this change is, shown to the person.' }, edits: { type: 'array', items: { type: 'object', properties: { op: { type: 'string', enum: ['set', 'replace', 'cell', 'format', 'paragraph', 'style', 'move', 'addtext', 'addshape', 'addpicture', 'deleteshape', 'addslide', 'duplicate', 'deleteslide', 'moveslide', 'notes'] }, slide: { type: 'integer' }, shape: { type: 'integer' }, text: { type: 'string' }, find: { type: 'string' }, replace: { type: 'string' }, matchCase: { type: 'boolean' }, row: { type: 'integer' }, col: { type: 'integer' }, set: { type: 'object' }, paragraph: { type: 'integer' }, fill: { type: 'string' }, line: { type: 'string' }, lineWidth: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' }, rot: { type: 'number' }, size: { type: 'number' }, bold: { type: 'boolean' }, color: { type: 'string' }, al: { type: 'string' }, geom: { type: 'string' }, path: { type: 'string' }, data: { type: 'string', description: 'For the screen: the picture as base64.' }, from: { type: 'integer' }, to: { type: 'integer' }, alt: { type: 'string' }, after: { type: 'integer' }, layout: {}, title: { type: 'string' }, body: { type: 'string' }, to: { type: 'integer' } }, required: ['op'] } } },

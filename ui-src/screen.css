@@ -14,7 +14,7 @@ button.quiet { background: none; color: var(--fg); } button[aria-pressed=true], 
 .muted { color: var(--muted); font-size: 12px; margin: 4px 0; }
 select { font: inherit; font-size: 12px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 #picker { flex: 1; padding: 20px 24px; overflow: auto; } #picker h2, #side h2 { margin: 0 0 12px; font-size: 14px; }
-.explore { max-width: 980px; margin: 0 auto; display: grid; gap: 12px; } .explore-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .explore-head h2 { margin: 0; font-size: 16px; }
+.explore { max-width: 980px; margin: 0 auto; display: grid; gap: 12px; } .explore-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .explore-head h2 { margin: 0; font-size: 16px; flex: 1; } .explore-head button { padding: 6px 14px; }
 .explore-tools { display: flex; gap: 8px; } .explore-tools input, .explore-tools select { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
 .explore-tools input { flex: 1; min-width: 0; } .explore-tools input:focus, .explore-tools select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips:empty { display: none; }

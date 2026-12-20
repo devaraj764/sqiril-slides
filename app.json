@@ -22,7 +22,7 @@
       ".pptx"
     ]
   },
-  "about": "A presentation editor in Sqiril's window. The Copilot reads and changes .pptx files in the folders you choose, and you see its changes marked on the slide, with Keep or Undo for each one. Only what it changes is touched: layouts, masters, themes, animations, charts and the formatting of every other word stay exactly as PowerPoint wrote them. You can edit text, add, move and delete slides and shapes, and write speaker notes yourself. Animations, transitions, charts and SmartArt are kept but cannot be changed here.",
+  "about": "A presentation editor in Sqiril's window. The Copilot reads and changes .pptx files in the folders you choose, and you see its changes marked on the slide, with Keep or Undo for each one. Only what it changes is touched: layouts, masters, themes, animations, charts and the formatting of every other word stay exactly as PowerPoint wrote them. The Copilot can also start a new deck from a built-in template and add or remove table rows and columns. You can edit text, add, move and delete slides and shapes, and write speaker notes yourself. Animations, transitions, charts and SmartArt are kept but cannot be changed here.",
   "tools": [
     {
       "name": "slides_list",
@@ -48,6 +48,11 @@
       "name": "slides_check",
       "does": "Look for shapes off the slide, overlapping shapes and text that will not fit",
       "changes": false
+    },
+    {
+      "name": "slides_create",
+      "does": "Make a new, empty deck with a theme and layouts to fill with slides",
+      "changes": true
     },
     {
       "name": "slides_apply",

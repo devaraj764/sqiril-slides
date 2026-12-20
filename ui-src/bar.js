@@ -19,7 +19,7 @@ const ICON = {
   numbers: svg('<path d="M10 6h10M10 12h10M10 18h10"/><text x="3" y="8" font-size="6" fill="currentColor" stroke="none">1</text><text x="3" y="14" font-size="6" fill="currentColor" stroke="none">2</text><text x="3" y="20" font-size="6" fill="currentColor" stroke="none">3</text>'),
   indent: svg('<path d="M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3"/>'), outdent: svg('<path d="M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3"/>'),
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redo: svg('<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'),
-  plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'), trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  table: svg('<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 10h16M4 15h16M10 5v14M15 5v14"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'), trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   fill: svg('<path d="m19 11-8-8-8 8a4 4 0 0 0 0 5.6l2.4 2.4a4 4 0 0 0 5.6 0z"/><path d="M20 19a1.5 1.5 0 0 0 0 3 1.5 1.5 0 0 0 0-3z" fill="currentColor"/>'),
 };
 const SHAPES = [['rect', 'Rectangle'], ['roundRect', 'Rounded rectangle'], ['ellipse', 'Oval'], ['triangle', 'Triangle'], ['diamond', 'Diamond'], ['rightArrow', 'Arrow'], ['star5', 'Star'], ['line', 'Line']];
@@ -29,6 +29,7 @@ export function buildBar(h, layouts = () => []) {
   const bar = document.createElement('div'); bar.className = 'fbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Formatting');
   const btn = (key, label, html, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.dataset.key = key; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = html; b.onmousedown = (e) => e.preventDefault(); b.onclick = on; return b; };
   const sep = () => { const s = document.createElement('span'); s.className = 'sep'; return s; };
+  const tableState = { cell: false };
   let pop = null; const close = () => { pop?.remove(); pop = null; };
   const open = (anchor, build) => { close(); pop = document.createElement('div'); pop.className = 'pop'; build(pop); document.body.append(pop); const r = anchor.getBoundingClientRect(); pop.style.left = `${Math.max(4, Math.min(r.left, innerWidth - pop.offsetWidth - 4))}px`; pop.style.top = `${r.bottom + 4}px`; pop.onmousedown = (e) => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }; };
   document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest?.('.fbar')) close(); }, true); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -52,13 +53,17 @@ export function buildBar(h, layouts = () => []) {
     layouts().forEach((l, i) => p.append(item(l, () => h.newSlide(i + 1))));
     p.append(item('Duplicate slide', () => h.duplicate()), item('Delete slide', () => h.deleteSlide()));
   })); slide.classList.add('text');
+  const table = btn('table', 'Table: rows and columns', `${ICON.table}<span>Table</span>`, () => open(table, (p) => {
+    p.append(item('Add row above', () => h.table('rowAbove')), item('Add row below', () => h.table('rowBelow')), item('Add column left', () => h.table('colLeft')), item('Add column right', () => h.table('colRight')), item('Delete this row', () => h.table('delRow')), item('Delete this column', () => h.table('delCol')));
+    if (!tableState.cell) for (const b of p.querySelectorAll('button')) if (/Delete|above|left/.test(b.textContent)) { b.disabled = true; b.style.opacity = '.4'; }
+  })); table.classList.add('text');
   const align = (al) => btn(`al-${al}`, `Align ${al}`, ICON[al], () => h.para({ al }));
   bar.append(
     btn('undo', 'Undo (Ctrl+Z)', ICON.undo, () => h.undo()), btn('redo', 'Redo (Ctrl+Y)', ICON.redo, () => h.redo()), sep(), slide, insert, sep(),
     ff, btn('size-', 'Smaller', ICON.minus, () => h.size(-1)), sz, btn('size+', 'Bigger', ICON.plus, () => h.size(1)), sep(),
     btn('b', 'Bold (Ctrl+B)', '<b>B</b>', () => h.toggle('b')), btn('i', 'Italic (Ctrl+I)', '<i>I</i>', () => h.toggle('i')), btn('u', 'Underline (Ctrl+U)', '<u>U</u>', () => h.toggle('u')), colour('c', 'Text colour', '<span class="glyph">A</span>', (c) => h.format({ c })), sep(),
     align('left'), align('center'), align('right'), btn('bullets', 'Bulleted list', ICON.bullets, () => h.list('bullet')), btn('numbers', 'Numbered list', ICON.numbers, () => h.list('number')), btn('outdent', 'Decrease level', ICON.outdent, () => h.indent(-1)), btn('indent', 'Increase level', ICON.indent, () => h.indent(1)), sep(),
-    colour('fill', 'Fill colour', ICON.fill, (c) => h.fill(c)), colour('line', 'Outline colour', '<span class="glyph box">&#9633;</span>', (c) => h.line(c)), btn('del', 'Delete the selected shape (Delete)', ICON.trash, () => h.deleteShape()),
+    colour('fill', 'Fill colour', ICON.fill, (c) => h.fill(c)), table, colour('line', 'Outline colour', '<span class="glyph box">&#9633;</span>', (c) => h.line(c)), btn('del', 'Delete the selected shape (Delete)', ICON.trash, () => h.deleteShape()),
   );
   /** Show what the selection is like: { ff, sz, b, i, u, c, al, list, canShape, canText } (a missing value means mixed). */
   function update(s) {
@@ -68,6 +73,7 @@ export function buildBar(h, layouts = () => []) {
     const sw = (key) => q(key)?.querySelector('.swatch'); if (sw('c')) sw('c').style.background = s.c || '#000000'; if (sw('fill')) sw('fill').style.background = s.fillc || 'transparent'; if (sw('line')) sw('line').style.background = s.linec || 'transparent';
     for (const k of ['b', 'i', 'u', 'c', 'al-left', 'al-center', 'al-right', 'bullets', 'numbers', 'outdent', 'indent', 'size-', 'size+']) { const b = q(k); if (b) b.disabled = !s.canText; } ff.disabled = sz.disabled = !s.canText;
     for (const k of ['fill', 'line', 'del']) { const b = q(k); if (b) b.disabled = !s.canShape; }
+    tableState.cell = !!s.tableCell; if (q('table')) q('table').disabled = !s.canTable;
   }
   function history(s) { for (const [k, on] of [['undo', s.canUndo], ['redo', s.canRedo]]) { const b = bar.querySelector(`[data-key="${k}"]`); if (b) { b.disabled = !on; b.setAttribute('aria-disabled', String(!on)); } } }
   history({ canUndo: false, canRedo: false });

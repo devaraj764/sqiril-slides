@@ -175,6 +175,63 @@ const pictureShape = (id, name, rid, alt, p) => `<p:pic><p:nvPicPr><p:cNvPr id="
 /* ---------- the deck ---------- */
 
 /** Edits to a deck: { buf (null when nothing changed), done: [...], notes: [sentences for what could not be done] }. */
+/* ---------- table rows and columns ---------- */
+
+const TR = /<a:tr\b[\s\S]*?<\/a:tr>/g, TC = /<a:tc\b[^>]*>[\s\S]*?<\/a:tc>/g, GC = /<a:gridCol\b[^>]*?(?:\/>|>[\s\S]*?<\/a:gridCol>)/g, LOOK = /<a:rPr\b[^>]*\/>|<a:rPr\b[^>]*>[\s\S]*?<\/a:rPr>/, PPR = /<a:pPr\b[^>]*\/>|<a:pPr\b[^>]*>[\s\S]*?<\/a:pPr>/;
+const MAX_ROWS = 100, MAX_COLS = 30;
+/** A table cell with its text replaced (or emptied), keeping its fill and borders and the look of its first paragraph and run. */
+function blankCell(cell, text) {
+  return cell.replace(/<a:txBody>[\s\S]*?<\/a:txBody>/, (tb) => {
+    const p = /<a:p\b[^>]*>[\s\S]*?<\/a:p>/.exec(tb)?.[0] || '', pPr = PPR.exec(p)?.[0] || '', rPr = LOOK.exec(p)?.[0] || '', head = tb.slice(0, tb.indexOf('<a:p') >= 0 ? tb.indexOf('<a:p') : tb.indexOf('</a:txBody>'));
+    const para = text ? `<a:p>${pPr}<a:r>${rPr}<a:t>${esc(text)}</a:t></a:r></a:p>` : `<a:p>${pPr}${rPr ? rPr.replace(/<a:rPr\b/, '<a:endParaRPr').replace(/<\/a:rPr>/, '</a:endParaRPr>') : ''}</a:p>`;
+    return `${head}${para}</a:txBody>`;
+  });
+}
+const widths = (grid) => grid.map((g) => Number(/\bw="(\d+)"/.exec(g)?.[1] || 0));
+/** Add or remove a row or a column of a table's XML. Returns { sx, note } or { error }. A table with merged cells is left alone. */
+function tableOp(sx, e) {
+  const rows = sx.match(TR) || [], gridM = /<a:tblGrid>([\s\S]*?)<\/a:tblGrid>/.exec(sx), grid = gridM ? gridM[1].match(GC) || [] : [];
+  if (!rows.length || !grid.length) return { error: 'The table has no rows or columns.' };
+  if (/\b(?:gridSpan|rowSpan|hMerge|vMerge)="/.test(sx)) return { error: 'This table has merged cells, so rows and columns cannot be added or removed here.' };
+  const nR = rows.length, nC = grid.length;
+  const at = (v, max, dflt) => (v === undefined ? dflt : Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+  let outRows = rows, outGrid = grid, note;
+  if (e.op === 'addrow') {
+    const after = at(e.after, nR, nR); if (after === null) return { error: `"after" is a row number from 0 (at the top) to ${nR}.` };
+    if (nR >= MAX_ROWS) return { error: `A table has at most ${MAX_ROWS} rows here.` };
+    const texts = Array.isArray(e.text) ? e.text : []; if (texts.length > nC || texts.some((t) => typeof t !== 'string' || t.length > MAX_TEXT)) return { error: `"text" is a list of at most ${nC} strings, one for each column.` };
+    const tpl = rows[Math.max(after, 1) - 1], row = tpl.replace(/<a:extLst>[\s\S]*?<\/a:extLst>/g, ''); let k = 0;
+    const made = row.replace(TC, (c) => blankCell(c, texts[k++] || ''));
+    outRows = [...rows.slice(0, after), made, ...rows.slice(after)]; note = `added a row after row ${after}`;
+  } else if (e.op === 'deleterow') {
+    if (!Number.isInteger(e.row) || e.row < 1 || e.row > nR) return { error: `"row" is a row number from 1 to ${nR}.` };
+    if (nR === 1) return { error: 'A table keeps at least one row.' };
+    outRows = rows.filter((_, i) => i !== e.row - 1); note = `deleted row ${e.row}`;
+  } else if (e.op === 'addcol') {
+    const after = at(e.after, nC, nC); if (after === null) return { error: `"after" is a column number from 0 (at the left) to ${nC}.` };
+    if (nC >= MAX_COLS) return { error: `A table has at most ${MAX_COLS} columns here.` };
+    const texts = Array.isArray(e.text) ? e.text : []; if (texts.length > nR || texts.some((t) => typeof t !== 'string' || t.length > MAX_TEXT)) return { error: `"text" is a list of at most ${nR} strings, one for each row.` };
+    const w = widths(grid), total = w.reduce((a, b) => a + b, 0), neu = Math.round(total / (nC + 1)), keep = (total - neu) / total, ws = w.map((x) => Math.round(x * keep)); ws[ws.length - 1] += total - neu - ws.reduce((a, b) => a + b, 0);
+    const gc = (g, wv) => g.replace(/\bw="\d+"/, `w="${wv}"`);
+    const tplG = grid[Math.max(after, 1) - 1].replace(/<a:extLst>[\s\S]*?<\/a:extLst>/g, '');
+    outGrid = [...grid.map((g, i) => gc(g, ws[i])).slice(0, after), gc(tplG, neu), ...grid.map((g, i) => gc(g, ws[i])).slice(after)];
+    outRows = rows.map((r, ri) => { const cells = r.match(TC) || []; if (cells.length !== nC) return r; const made = blankCell(cells[Math.max(after, 1) - 1], texts[ri] || ''); let k = 0; return r.replace(TC, (c) => { k++; return (after === 0 && k === 1 ? made : '') + c + (after > 0 && k === after ? made : ''); }); });
+    note = `added a column after column ${after}`;
+  } else {
+    if (!Number.isInteger(e.col) || e.col < 1 || e.col > nC) return { error: `"col" is a column number from 1 to ${nC}.` };
+    if (nC === 1) return { error: 'A table keeps at least one column.' };
+    const w = widths(grid), total = w.reduce((a, b) => a + b, 0), left = total - w[e.col - 1], ws = w.map((x) => Math.round((x * total) / left)); 
+    const keepIdx = grid.map((_, i) => i).filter((i) => i !== e.col - 1), sized = keepIdx.map((i) => ws[i]); sized[sized.length - 1] += total - sized.reduce((a, b) => a + b, 0);
+    outGrid = keepIdx.map((i, j) => grid[i].replace(/\bw="\d+"/, `w="${sized[j]}"`));
+    outRows = rows.map((r) => { let k = 0; return r.replace(TC, (c) => (++k === e.col ? '' : c)); }); note = `deleted column ${e.col}`;
+  }
+  let out = sx.replace(TR, () => '\u0000').replace(/(?:\u0000)+/, () => outRows.join('')).replace(/\u0000/g, '');
+  out = out.replace(/<a:tblGrid>[\s\S]*?<\/a:tblGrid>/, () => `<a:tblGrid>${outGrid.join('')}</a:tblGrid>`);
+  const height = outRows.reduce((a, r) => a + Number(/<a:tr\b[^>]*\bh="(\d+)"/.exec(r)?.[1] || 0), 0);
+  if (height) out = out.replace(/(<p:xfrm>[\s\S]*?<a:ext cx="\d+" cy=")\d+(")/, `$1${height}$2`);
+  return { sx: out, note };
+}
+
 export function edit(buf, edits) {
   const pkg = open(buf), done = [], notes = [], parts = new Map(), removed = new Set(), added = [];
   const base = model(buf), orig = slideList(pkg), order = orig.map((s) => ({ ...s })), size = slideSize(pkg), dead = new Set();
@@ -238,6 +295,11 @@ export function edit(buf, edits) {
         const sx = f.sx.replace(/<a:tr\b[\s\S]*?<\/a:tr>/g, (row) => { r++; if (r !== e.row) return row; let c = 0; return row.replace(/<a:tc\b[^>]*>[\s\S]*?<\/a:tc>/g, (cell) => { c++; if (c !== e.col) return cell; found = true; return cell.replace(/(<a:txBody>)([\s\S]*?)(<\/a:txBody>)/, (m, a, inner, z) => { const nx = setBodyText(inner, e.text); changed ||= nx !== inner; return a + nx + z; }); }); });
         if (!found) { notes.push(`Table ${f.id} on slide ${sl.n} has no row ${e.row}, column ${e.col}.`); continue; }
         if (changed) { putShape(sl, f, sx); bump(sl, `cell ${e.row},${e.col} of table ${f.id}`); }
+      } else if (e.op === 'addrow' || e.op === 'deleterow' || e.op === 'addcol' || e.op === 'deletecol') {
+        const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue;
+        if (f.tag !== 'graphicFrame' || !/<a:tbl>/.test(f.sx)) { notes.push(`Shape ${f.id} on slide ${sl.n} is not a table.`); continue; }
+        const t = tableOp(f.sx, e); if (t.error) { notes.push(`Table ${f.id} on slide ${sl.n}: ${t.error}`); continue; }
+        putShape(sl, f, t.sx); bump(sl, `${t.note} of table ${f.id}`);
       } else if (e.op === 'format') {
         const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue; const ch = checkRun(e.set); if (typeof ch === 'string') { notes.push(ch); continue; }
         if (!['sp', 'graphicFrame'].includes(f.tag)) { notes.push(`Shape ${f.id} on slide ${sl.n} has no text to format.`); continue; }

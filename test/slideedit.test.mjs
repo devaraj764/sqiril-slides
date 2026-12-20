@@ -125,3 +125,32 @@ test('format with paragraph, from and to changes only those characters', () => {
   assert.deepEqual(model(b).slides[1].shapes[1].paras[1].runs.map((r) => [r.text, !!r.f.b]), [['Ship', true], [' the app', false]]);
   assert.equal(edit(deck(), [{ op: 'format', slide: 2, shape: 3, paragraph: 2, from: 5, to: 99, set: { b: true } }]).buf, null);
 });
+
+const table = (m, n = 3) => m.slides[n - 1].shapes.find((s) => s.kind === 'table').table;
+test('table rows can be added (with text, at the end or the top) and deleted', () => {
+  const before = table(model(deck()));
+  let b = ok(edit(deck(), [{ op: 'addrow', slide: 3, shape: 4, text: ['April', '150'] }]));
+  assert.deepEqual(table(model(b)).rows.map((r) => r.cells.map((c) => c.text)).at(-1), ['April', '150']); assert.equal(table(model(b)).rows.length, before.rows.length + 1);
+  b = ok(edit(b, [{ op: 'addrow', slide: 3, shape: 4, after: 0, text: ['Header'] }])); assert.deepEqual(table(model(b)).rows[0].cells.map((c) => c.text), ['Header', '']);
+  b = ok(edit(b, [{ op: 'deleterow', slide: 3, shape: 4, row: 1 }])); assert.equal(table(model(b)).rows.length, before.rows.length + 1);
+  const fr = model(b).slides[2].shapes.find((s) => s.kind === 'table'); assert.ok(Math.abs(fr.h - table(model(b)).rows.reduce((a, r) => a + r.h, 0)) < 1, 'the frame is as tall as its rows');
+  assert.equal(edit(deck(), [{ op: 'deleterow', slide: 3, shape: 4, row: 9 }]).buf, null);
+});
+
+test('table columns can be added and deleted, and the table keeps its width', () => {
+  const m0 = model(deck()), w0 = table(m0).grid.reduce((a, b) => a + b, 0);
+  let b = ok(edit(deck(), [{ op: 'addcol', slide: 3, shape: 4, text: ['Costs', '80'] }]));
+  const t = table(model(b)); assert.equal(t.grid.length, table(m0).grid.length + 1); assert.ok(Math.abs(t.grid.reduce((a, c) => a + c, 0) - w0) < 0.5, JSON.stringify([t.grid, w0]));
+  assert.deepEqual(t.rows.map((r) => r.cells.at(-1).text), ['Costs', '80']); assert.ok(t.rows.every((r) => r.cells.length === t.grid.length));
+  b = ok(edit(b, [{ op: 'addcol', slide: 3, shape: 4, after: 0, text: ['No.'] }])); assert.equal(table(model(b)).rows[0].cells[0].text, 'No.'); assert.equal(table(model(b)).rows[0].cells[1].text, 'Month');
+  b = ok(edit(b, [{ op: 'deletecol', slide: 3, shape: 4, col: 1 }])); const t2 = table(model(b)); assert.equal(t2.grid.length, table(m0).grid.length + 1); assert.ok(Math.abs(t2.grid.reduce((a, c) => a + c, 0) - w0) < 0.5);
+  assert.equal(edit(deck(), [{ op: 'deletecol', slide: 3, shape: 4, col: 7 }]).buf, null);
+});
+
+test('rows and columns are refused on a table with merged cells, and on a shape that is not a table', async () => {
+  const { unzip } = await import('../src/office/extract.js'), { zip } = await import('../src/office/office.js');
+  const parts = unzip(deck(), () => true); parts['ppt/slides/slide3.xml'] = Buffer.from(parts['ppt/slides/slide3.xml'].toString().replace('<a:tc>', '<a:tc gridSpan="2">'));
+  const merged = zip(Object.entries(parts).map(([name, data]) => ({ name, data })));
+  const r = edit(merged, [{ op: 'addrow', slide: 3, shape: 4 }]); assert.equal(r.buf, null); assert.match(r.notes.join(' '), /merged cells/);
+  assert.match(edit(deck(), [{ op: 'addrow', slide: 2, shape: 4 }]).notes.join(' '), /not a table/);
+});

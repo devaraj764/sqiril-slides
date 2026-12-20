@@ -119,3 +119,9 @@ test('nothing changes and nothing is made when the edits do nothing or are wrong
   assert.match(edit(deck(), [{ op: 'fly' }]).notes.join(' '), /Unknown op/); assert.match(edit(deck(), [null]).notes.join(' '), /needs an "op"/);
   assert.equal(edit(deck(), []).buf, null);
 });
+
+test('format with paragraph, from and to changes only those characters', () => {
+  const b = ok(edit(deck(), [{ op: 'format', slide: 2, shape: 3, paragraph: 2, from: 0, to: 4, set: { b: true } }]));
+  assert.deepEqual(model(b).slides[1].shapes[1].paras[1].runs.map((r) => [r.text, !!r.f.b]), [['Ship', true], [' the app', false]]);
+  assert.equal(edit(deck(), [{ op: 'format', slide: 2, shape: 3, paragraph: 2, from: 5, to: 99, set: { b: true } }]).buf, null);
+});

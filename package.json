@@ -1,6 +1,6 @@
 {
   "name": "sqiril-slides",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A PowerPoint (.pptx) editor app for Sqiril Copilot: open a deck, edit it yourself, and review the Copilot's edits with Keep and Undo.",
   "type": "module",

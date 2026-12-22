@@ -1,7 +1,7 @@
 {
   "id": "slides",
   "name": "Slides",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open PowerPoint files in Sqiril, edit slides yourself, and watch the Copilot change them live, with Keep and Undo for each change.",
   "author": "Sqiril",
   "homepage": "https://github.com/devaraj764/sqiril-slides",

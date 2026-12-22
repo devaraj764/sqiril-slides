@@ -2,6 +2,7 @@
 // charts, and the formatting of every word that did not change. Slides are numbered from 1 as in the editor; every number in one call means the slides
 // as they were before the call (so a delete never shifts a later edit); shapes are named by their id, which stays with them.
 import { zip } from './office.js';
+import { alignOn, isUrl, linkShape, linkText, reorder, setBackground } from './slideextra.js';
 import { attr, esc, layoutList, model, open, paraParts, paraSlices, paraText, placeholder, PRES, relsName, relsOf, shapeSlices, slideList, slideSize, EMU, unesc } from './pptx.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif' };
@@ -242,7 +243,7 @@ export function edit(buf, edits) {
     override(part, type) { const x = get('[Content_Types].xml'); if (!new RegExp(`PartName="/${rx(part)}"`).test(x)) set('[Content_Types].xml', x.replace('</Types>', `<Override PartName="/${part}" ContentType="${type}"/></Types>`)); },
     unoverride(part) { set('[Content_Types].xml', get('[Content_Types].xml').replace(new RegExp(`<Override\\s+PartName="/${rx(part)}"[^>]*?/>`), '')); },
     ext(e, mime) { const x = get('[Content_Types].xml'); if (!new RegExp(`<Default\\s+Extension="${e}"`, 'i').test(x)) set('[Content_Types].xml', x.replace(/(<Types\b[^>]*>)/, `$1<Default Extension="${e}" ContentType="${mime}"/>`)); },
-    rel(owner, type, target) { const rn = relsName(owner), x = get(rn) || `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`, id = `rId${Math.max(0, ...[...x.matchAll(/Id="rId(\d+)"/g)].map((m) => Number(m[1]))) + 1}`; set(rn, x.replace('</Relationships>', `<Relationship Id="${id}" Type="${T}/${type}" Target="${target}"/></Relationships>`)); return id; },
+    rel(owner, type, target, external = false) { const rn = relsName(owner), x = get(rn) || `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`, id = `rId${Math.max(0, ...[...x.matchAll(/Id="rId(\d+)"/g)].map((m) => Number(m[1]))) + 1}`; set(rn, x.replace('</Relationships>', `<Relationship Id="${id}" Type="${T}/${type}" Target="${external ? esc(target) : target}"${external ? ' TargetMode="External"' : ''}/></Relationships>`)); return id; },
     unrel(owner, id) { const rn = relsName(owner); set(rn, get(rn).replace(new RegExp(`<Relationship\\s[^>]*?Id="${id}"[^>]*?/>`), '')); },
   };
   const slideAt = (e, key = 'slide') => {
@@ -264,9 +265,17 @@ export function edit(buf, edits) {
   const list = Array.isArray(edits) ? edits : [];
   const newPart = (dir, base2, ext2) => { let n = 1; const re = new RegExp(`^${rx(dir)}${rx(base2)}(\\d+)\\.${ext2}$`); const all = [...Object.keys(pkg.all), ...added, ...bin.keys()]; for (const a of all) { const m = re.exec(a); if (m) n = Math.max(n, Number(m[1]) + 1); } return `${dir}${base2}${n}.${ext2}`; };
 
-  for (const e of list) {
+  for (let e of list) {
     if (!e || typeof e !== 'object' || typeof e.op !== 'string') { notes.push('Each edit needs an "op".'); continue; }
     try {
+      if (e.op === 'align') { // lining a shape up on the slide is a move to the right place
+        const sl0 = slideAt(e); if (!sl0) continue;
+        if (!['left', 'center', 'right', undefined].includes(e.horizontal) || !['top', 'middle', 'bottom', undefined].includes(e.vertical) || (e.horizontal === undefined && e.vertical === undefined)) { notes.push('"align" needs horizontal (left, center or right) and/or vertical (top, middle or bottom).'); continue; }
+        if (!shapeAt(e, sl0)) continue;
+        const b0 = base.slides[sl0.n - 1]?.shapes.find((s) => s.id === e.shape);
+        if (!b0 || b0.x === undefined) { notes.push(`Shape ${JSON.stringify(e.shape)} on slide ${sl0.n} has no position of its own to line up (it takes its place from its layout): move it first.`); continue; }
+        e = { op: 'move', slide: e.slide, shape: e.shape, ...alignOn(b0, size, e.horizontal, e.vertical) };
+      }
       if (e.op === 'set') {
         const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue; if (!cap(e.text, 'A text change')) continue;
         if (f.tag === 'grpSp' || f.tag === 'pic' || (f.tag === 'graphicFrame')) { notes.push(`Shape ${f.id} on slide ${sl.n} is ${f.tag === 'graphicFrame' ? 'a table or object (use "cell" for a table cell)' : f.tag === 'pic' ? 'a picture' : 'a group'}, which has no text of its own to set.`); continue; }
@@ -339,6 +348,24 @@ export function edit(buf, edits) {
           l = [...l.filter((k) => k.name !== 'ln'), { name: 'ln', xml: `<a:ln w="${w}">${fillx}${rest}</a:ln>` }];
         }
         putShape(sl, f, writeSppr(f.sx, l)); bump(sl, `style of shape ${f.id}`);
+      } else if (e.op === 'background') {
+        const sl = slideAt(e); if (!sl) continue;
+        if (e.fill !== null && e.fill !== 'none' && !HEX.test(String(e.fill))) { notes.push('"fill" is a colour like "#1c033c", or "none" to follow the layout.'); continue; }
+        set(sl.part, setBackground(get(sl.part), e.fill === null || e.fill === 'none' ? null : e.fill)); bump(sl, e.fill === null || e.fill === 'none' ? 'background back to the layout\'s' : 'background colour');
+      } else if (e.op === 'order') {
+        const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue;
+        if (!['front', 'back', 'forward', 'backward'].includes(e.to)) { notes.push('"to" must be front, back, forward or backward.'); continue; }
+        const sls = shapeSlices(f.x), i = sls.findIndex((s) => s.start === f.start);
+        const next = i < 0 ? null : reorder(f.x, sls, i, e.to); if (next === null) { notes.push(`Shape ${f.id} on slide ${sl.n} is already ${e.to === 'front' || e.to === 'forward' ? 'in front' : 'at the back'}.`); continue; }
+        set(sl.part, next); bump(sl, `shape ${f.id} sent to the ${e.to}`);
+      } else if (e.op === 'link') {
+        const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue;
+        const off = e.url === '' || e.url === null;
+        if (!off && !isUrl(e.url)) { notes.push('A link must start with http://, https:// or mailto:, or be "" to take it away.'); continue; }
+        if (e.paragraph !== undefined && !(Number.isInteger(e.paragraph) && e.paragraph >= 1)) { notes.push('"paragraph" counts from 1.'); continue; }
+        const rid = off ? null : ctx.rel(sl.part, 'hyperlink', e.url.trim(), true);
+        if (e.paragraph !== undefined) { const r = linkText(f.sx, rid, e.paragraph); if (!r.runs) { notes.push(`Shape ${f.id} on slide ${sl.n} has no text${e.paragraph ? ` in paragraph ${e.paragraph}` : ''} to link.`); continue; } putShape(sl, f, r.sx); bump(sl, `${off ? 'link removed from' : 'link on'} the text of shape ${f.id}`); }
+        else { putShape(sl, f, linkShape(f.sx, rid)); bump(sl, `${off ? 'link removed from' : 'link on'} shape ${f.id}`); }
       } else if (e.op === 'deleteshape') {
         const sl = slideAt(e); if (!sl) continue; const f = shapeAt(e, sl); if (!f) continue;
         set(sl.part, f.x.slice(0, f.start) + f.x.slice(f.end)); bump(sl, `deleted shape ${f.id}`);
@@ -413,7 +440,7 @@ export function edit(buf, edits) {
       } else if (e.op === 'moveslide') {
         const sl = slideAt(e); if (!sl) continue; if (!Number.isInteger(e.to) || e.to < 1 || e.to > order.length) { notes.push(`"to" is a position from 1 to ${order.length}.`); continue; }
         const i = order.findIndex((o) => o.part === sl.part), [it] = order.splice(i, 1); order.splice(e.to - 1, 0, it); if (i !== e.to - 1) done.push(`moved slide ${sl.n} to position ${e.to}`);
-      } else notes.push(`Unknown op ${JSON.stringify(e.op)}.`);
+      } else notes.push(`Unknown op ${JSON.stringify(e.op)}: use set, replace, cell, addrow, deleterow, addcol, deletecol, format, paragraph, style, move, align, order, link, background, addtext, addshape, addpicture, deleteshape, addslide, duplicate, deleteslide, moveslide or notes.`);
     } catch (err) { notes.push(`An edit (${e.op}) could not be applied: ${err.message}`); }
   }
 

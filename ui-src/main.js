@@ -25,20 +25,21 @@ function paintList() {
   const box = $('files'), shown = pickFiles(ex.files, ex), groups = foldersOf(ex.files);
   $('tools').hidden = !ex.files.length;
   $('count').textContent = ex.files.length ? `${shown.length === ex.files.length ? shown.length : `${shown.length} of ${ex.files.length}`} file${ex.files.length === 1 ? '' : 's'}${ex.more ? ' (the newest)' : ''}` : '';
-  $('folders').replaceChildren(...(groups.length > 1 ? [{ dir: '', label: 'All', count: ex.files.length }, ...groups] : []).map((g) => {
-    const chip = el('button', { type: 'button', className: 'chip' }, g.label, el('i', { textContent: String(g.count) }));
+  $('folders').replaceChildren(...(groups.length > 1 ? [{ dir: '', label: 'All', count: ex.files.length }, ...groups] : []).map((g, gi) => {
+    const chip = el('button', { type: 'button', className: 'chip' }, g.label, el('i', { textContent: String(g.count) })); chip.dataset.testid = `slides-folder-${gi}`;
     chip.title = g.dir || 'Every folder'; chip.setAttribute('aria-pressed', String(ex.dir === g.dir)); chip.onclick = () => { ex.dir = g.dir; paintList(); }; return chip;
   }));
   if (!ex.files.length) { box.replaceChildren(el('p', { className: 'muted empty', textContent: 'No PowerPoint files (.pptx) in the folders you chose for this app. Add a folder on the Apps page.' })); return; }
   if (!shown.length) { box.replaceChildren(el('p', { className: 'muted empty', textContent: ex.q.trim() ? `No presentation matches "${ex.q.trim()}".` : 'No presentation in this folder.' })); return; }
-  box.replaceChildren(...shown.map((f) => {
+  box.replaceChildren(...shown.map((f, fi) => {
     const b = el('button', { type: 'button', className: 'file' }), ico = el('span', { className: 'ico' }); ico.innerHTML = ICON;
     b.append(ico, el('span', { className: 'txt' }, el('b', { textContent: cleanName(f) }), el('span', { className: 'muted', textContent: `${foldersOf([f])[0].label} · ${ago(f.modified)} · ${sizeLabel(f.size)}` })));
-    b.title = f.path; b.onclick = () => openFile(f.path, cleanName(f)); return b;
+    b.title = f.path; b.dataset.testid = `slides-file-${fi}`; b.onclick = () => openFile(f.path, cleanName(f)); return b;
   }));
 }
 
 async function showList() {
+  state.sqiril?.setFile?.(null); // the window's address goes back to the file list
   state.file = null; state.deck = null; state.sel = null; stopWatching();
   $('deck').hidden = true; $('side').hidden = true; $('changesBtn').hidden = true; $('notesBtn').hidden = true; $('tools2').hidden = true; $('picker').hidden = false; $('title').textContent = 'Slides'; $('count2').textContent = ''; say(''); $('back').hidden = true; $('cut').hidden = true;
   $('files').replaceChildren(el('p', { className: 'muted empty', textContent: 'Looking for PowerPoint files…' }));
@@ -78,7 +79,7 @@ const shapeNode = (id) => $('stage').querySelector(`.sh[data-id="${id}"]`);
 function renderStrip() {
   const strip = $('strip'), changed = changedSlides(), { w, h } = state.deck.size, zoom = THUMB_PX / (w * PX);
   strip.replaceChildren(...state.deck.slides.map((sl) => {
-    const t = el('div', { className: `thumb${sl.n === state.n ? ' cur' : ''}${changed.has(sl.n) ? ' changed' : ''}` }); t.dataset.n = String(sl.n); t.draggable = true; t.title = `Slide ${sl.n}`;
+    const t = el('div', { className: `thumb${sl.n === state.n ? ' cur' : ''}${changed.has(sl.n) ? ' changed' : ''}` }); t.dataset.n = String(sl.n); t.dataset.testid = `slides-slide-${sl.n}`; t.draggable = true; t.title = `Slide ${sl.n}`;
     const frame = el('div', { className: 'frame' }); frame.style.cssText = `width:${THUMB_PX}px;height:${Math.round(h * PX * zoom)}px`;
     const s = slideEl(sl, state.deck.size, { load: loadPic, interactive: false }); s.style.zoom = String(zoom); frame.append(s);
     t.append(el('span', { className: 'n', textContent: String(sl.n) }), frame); return t;
@@ -113,6 +114,7 @@ async function loadFile(path) {
   state.n = Math.min(Math.max(1, state.n), Math.max(1, load.slides.length)); renderAll();
 }
 async function openFile(path, shownName) {
+  state.sqiril?.setFile?.(path); // the window's address follows the file, so a reload comes back to it
   $('picker').hidden = true; $('deck').hidden = false; $('tools2').hidden = false; say('Opening…'); $('back').hidden = false; $('notesBtn').hidden = false; state.n = 1; state.sel = null; state.lastTurns = -1; state.sideOpen = false; pics.clear();
   try { await loadFile(path); $('title').textContent = shownName || state.file.name; say('Saved'); startWatching(); }
   catch (e) { say(String(e.message || e), true); showList(); }
@@ -346,7 +348,7 @@ function renderChanges() {
       catch (e) { const text = String(e.message || e); msg.hidden = false; if (/changed after/.test(text)) { msg.textContent = 'You changed the file after this, so undoing it would lose those edits.'; const b = el('button', { type: 'button', textContent: 'Undo anyway' }); b.onclick = () => act('slides_undo', true); msg.append(' ', b); } else msg.textContent = text; }
       finally { state.busy = false; }
     };
-    const keep = el('button', { type: 'button', textContent: 'Keep' }), undo = el('button', { type: 'button', className: 'quiet', textContent: 'Undo' });
+    const keep = el('button', { type: 'button', textContent: 'Keep' }), undo = el('button', { type: 'button', className: 'quiet', textContent: 'Undo' }); keep.dataset.testid = 'slides-keep'; undo.dataset.testid = 'slides-undo';
     keep.onclick = () => act('slides_keep'); undo.onclick = () => act('slides_undo'); card.append(ul, el('div', { className: 'row' }, keep, undo), msg); return card;
   }));
 }

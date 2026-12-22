@@ -27,7 +27,7 @@ const SHAPES = [['rect', 'Rectangle'], ['roundRect', 'Rounded rectangle'], ['ell
 /** The bar as an element. h: { undo, redo, format(set), toggle(key), size(dir), para(set), list(type), indent(dir), fill(colour), line(colour), addText(), addShape(geom), addPicture(), newSlide(layoutIndex), duplicate(), deleteSlide(), deleteShape() }. */
 export function buildBar(h, layouts = () => []) {
   const bar = document.createElement('div'); bar.className = 'fbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Formatting');
-  const btn = (key, label, html, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.dataset.key = key; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = html; b.onmousedown = (e) => e.preventDefault(); b.onclick = on; return b; };
+  const btn = (key, label, html, on) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tb'; b.dataset.key = key; b.dataset.testid = `slides-${key}`; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = html; b.onmousedown = (e) => e.preventDefault(); b.onclick = on; return b; };
   const sep = () => { const s = document.createElement('span'); s.className = 'sep'; return s; };
   const tableState = { cell: false };
   let pop = null; const close = () => { pop?.remove(); pop = null; };
@@ -35,9 +35,9 @@ export function buildBar(h, layouts = () => []) {
   document.addEventListener('mousedown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest?.('.fbar')) close(); }, true); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   const item = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'wide'; b.textContent = t; b.onclick = () => { close(); f(); }; return b; };
 
-  const ff = document.createElement('select'); ff.className = 'sel font'; ff.dataset.key = 'ff'; ff.title = 'Font'; ff.setAttribute('aria-label', 'Font'); ff.append(new Option('Font', '')); for (const f of FONTS) ff.append(new Option(f, f));
+  const ff = document.createElement('select'); ff.className = 'sel font'; ff.dataset.key = 'ff'; ff.dataset.testid = 'slides-font'; ff.title = 'Font'; ff.setAttribute('aria-label', 'Font'); ff.append(new Option('Font', '')); for (const f of FONTS) ff.append(new Option(f, f));
   ff.onchange = () => { if (ff.value) h.format({ ff: ff.value }); };
-  const sz = document.createElement('input'); sz.className = 'size'; sz.dataset.key = 'sz'; sz.title = 'Font size (points)'; sz.setAttribute('aria-label', 'Font size (points)'); sz.type = 'text'; sz.inputMode = 'decimal'; sz.size = 3; sz.autocomplete = 'off';
+  const sz = document.createElement('input'); sz.className = 'size'; sz.dataset.key = 'sz'; sz.dataset.testid = 'slides-size'; sz.title = 'Font size (points)'; sz.setAttribute('aria-label', 'Font size (points)'); sz.type = 'text'; sz.inputMode = 'decimal'; sz.size = 3; sz.autocomplete = 'off';
   const setSize = () => { const n = Number(sz.value.replace(',', '.')); if (Number.isFinite(n) && n >= 1 && n <= 400) h.format({ sz: n }); else sz.value = ''; }; sz.onchange = setSize; sz.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); setSize(); } };
   const colour = (key, label, glyph, apply) => { const b = btn(key, label, `${glyph}<i class="swatch"></i>`, () => open(b, (p) => {
     for (const row of COLORS) { const r = document.createElement('div'); r.className = 'row'; for (const c of row) { const s = document.createElement('button'); s.type = 'button'; s.className = 'cell'; s.title = c; s.style.background = c; s.onclick = () => { close(); apply(c); }; r.append(s); } p.append(r); }

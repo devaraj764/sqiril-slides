@@ -7,34 +7,34 @@
 </head>
 <body>
 <header class="bar">
-  <button id="back" type="button" class="quiet" aria-label="Choose another file">Files</button>
+  <button id="back" data-testid="slides-back" type="button" class="quiet" aria-label="Choose another file">Files</button>
   <h1 id="title">Slides</h1>
-  <span id="count2" class="muted words"></span>
-  <span id="status" class="status" role="status" aria-live="polite"></span>
-  <button id="notesBtn" type="button" class="quiet" hidden aria-pressed="true">Notes</button>
-  <button id="changesBtn" type="button" class="quiet" hidden aria-expanded="false" aria-controls="side">Copilot changes</button>
+  <span id="count2" data-testid="slides-count" class="muted words"></span>
+  <span id="status" data-testid="slides-status" class="status" role="status" aria-live="polite"></span>
+  <button id="notesBtn" data-testid="slides-notes-toggle" type="button" class="quiet" hidden aria-pressed="true">Notes</button>
+  <button id="changesBtn" data-testid="slides-changes-toggle" type="button" class="quiet" hidden aria-expanded="false" aria-controls="side">Copilot changes</button>
 </header>
 <div id="tools2" class="tools2" hidden></div>
 <p id="cut" class="note" hidden></p>
 <main>
   <section id="picker">
     <div class="explore">
-      <div class="explore-head"><h2>Open a presentation</h2><span id="count" class="muted"></span><button id="newDeck" type="button">New presentation</button></div>
+      <div class="explore-head"><h2>Open a presentation</h2><span id="count" class="muted"></span><button id="newDeck" data-testid="slides-new" type="button">New presentation</button></div>
       <div class="explore-tools" id="tools">
-        <input id="search" type="search" placeholder="Search by name or folder" aria-label="Search presentations" autocomplete="off">
-        <select id="sort" aria-label="Sort by"><option value="recent">Recently changed</option><option value="name">Name</option><option value="size">Largest</option></select>
+        <input id="search" data-testid="slides-search" type="search" placeholder="Search by name or folder" aria-label="Search presentations" autocomplete="off">
+        <select id="sort" data-testid="slides-sort" aria-label="Sort by"><option value="recent">Recently changed</option><option value="name">Name</option><option value="size">Largest</option></select>
       </div>
-      <div id="folders" class="chips" role="group" aria-label="Folders"></div>
-      <div id="files"></div>
+      <div id="folders" data-testid="slides-folders" class="chips" role="group" aria-label="Folders"></div>
+      <div id="files" data-testid="slides-files"></div>
     </div>
   </section>
   <div id="deck" hidden>
-    <nav id="strip" aria-label="Slides" tabindex="0"></nav>
+    <nav id="strip" data-testid="slides-strip" aria-label="Slides" tabindex="0"></nav>
     <section id="work">
-      <div id="stageWrap"><div id="stage" aria-label="Slide"></div></div>
-      <div id="notesBox"><label for="notes">Speaker notes</label><textarea id="notes" rows="3" placeholder="Click to add speaker notes"></textarea></div>
+      <div id="stageWrap"><div id="stage" data-testid="slides-stage" aria-label="Slide"></div></div>
+      <div id="notesBox"><label for="notes">Speaker notes</label><textarea id="notes" data-testid="slides-notes" rows="3" placeholder="Click to add speaker notes"></textarea></div>
     </section>
-    <aside id="side" hidden><h2>The Copilot's changes</h2><div id="changes"></div></aside>
+    <aside id="side" hidden><h2>The Copilot's changes</h2><div id="changes" data-testid="slides-changes"></div></aside>
   </div>
 </main>
 <input id="pickPicture" type="file" accept="image/png,image/jpeg,image/gif" hidden>

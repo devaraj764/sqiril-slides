@@ -44,7 +44,7 @@ function tableEl(s, o) {
 
 /** A shape as an element. */
 export function shapeEl(s, o) {
-  const d = el('div', { className: `sh k-${s.kind}${s.ph ? ' ph' : ''}${o.marked?.has(s.id) ? ' marked' : ''}${s.back ? ' back' : ''}` }); d.dataset.id = String(s.id);
+  const d = el('div', { className: `sh k-${s.kind}${s.ph ? ' ph' : ''}${o.marked?.has(s.id) ? ' marked' : ''}${s.back ? ' back' : ''}` }); d.dataset.id = String(s.id); d.dataset.testid = `slides-shape-${s.id}`;
   if (s.x === undefined) { d.hidden = true; return d; }
   d.style.cssText = `left:${s.x}pt;top:${s.y}pt;width:${s.w}pt;height:${s.h}pt;${s.rot ? `transform:rotate(${s.rot}deg);` : ''}${s.flipH || s.flipV ? `scale:${s.flipH ? -1 : 1} ${s.flipV ? -1 : 1};` : ''}`;
   d.title = '';

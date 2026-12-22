@@ -50,6 +50,21 @@
       "changes": false
     },
     {
+      "name": "slides_outline",
+      "does": "The slides of a deck at a glance: number, title, layout and what is on each",
+      "changes": false
+    },
+    {
+      "name": "slides_find",
+      "does": "Every place a word or phrase is in a deck: slide, shape and a line of context",
+      "changes": false
+    },
+    {
+      "name": "slides_export",
+      "does": "Save a deck as a Markdown outline next to it; the deck is not changed",
+      "changes": true
+    },
+    {
       "name": "slides_create",
       "does": "Make a new, empty deck with a theme and layouts to fill with slides",
       "changes": true
